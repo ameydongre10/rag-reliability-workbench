@@ -16,8 +16,11 @@ import type {
   RagHistoryItem,
   RagQueryResponse,
   RerankerMode,
+  ResearchStudy,
   RetrievalMode,
   RQType,
+  ScreeningStage,
+  StudyExtractionData,
   UserProfile,
 } from "@/types/api";
 
@@ -265,4 +268,47 @@ export const apiClient = {
     request<ExperimentDetail[]>(
       `/api/v1/experiments/compare?${ids.map((i) => `ids=${encodeURIComponent(i)}`).join("&")}`
     ),
+
+  // Research Studies
+  listStudies: (stage?: ScreeningStage) =>
+    request<ResearchStudy[]>(
+      stage ? `/api/v1/studies?stage=${encodeURIComponent(stage)}` : "/api/v1/studies"
+    ),
+  createStudy: (payload: {
+    title: string;
+    authors?: string;
+    year?: number | null;
+    venue?: string | null;
+    doi_or_url?: string | null;
+    abstract?: string | null;
+    screening_stage?: ScreeningStage;
+    exclusion_reason?: string | null;
+    screening_notes?: string | null;
+    extraction_json?: Partial<StudyExtractionData>;
+  }) =>
+    request<ResearchStudy>("/api/v1/studies", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateStudy: (
+    studyId: string,
+    payload: {
+      title?: string;
+      authors?: string;
+      year?: number | null;
+      venue?: string | null;
+      doi_or_url?: string | null;
+      abstract?: string | null;
+      screening_stage?: ScreeningStage;
+      exclusion_reason?: string | null;
+      screening_notes?: string | null;
+      extraction_json?: StudyExtractionData;
+    }
+  ) =>
+    request<ResearchStudy>(`/api/v1/studies/${studyId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteStudy: (studyId: string) =>
+    request<void>(`/api/v1/studies/${studyId}`, { method: "DELETE" }),
 };

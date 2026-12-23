@@ -239,3 +239,38 @@ export interface ExperimentDetail extends ExperimentSummary {
   runs: ExperimentRun[];
   results: ExperimentResult[];
 }
+
+export type ScreeningStage =
+  | "identified"
+  | "title_abstract"
+  | "full_text"
+  | "included"
+  | "excluded";
+
+export interface StudyExtractionData {
+  study_design: string;
+  corpus_dataset: string;
+  chunking_methods: string;
+  retrieval_methods: string;
+  reranking_methods: string;
+  evaluation_metrics: string;
+  main_findings: string;
+  limitations: string;
+  quality_notes: string;
+}
+
+export interface ResearchStudy {
+  id: string;
+  title: string;
+  authors: string;
+  year: number | null;
+  venue: string | null;
+  doi_or_url: string | null;
+  abstract: string | null;
+  screening_stage: ScreeningStage;
+  exclusion_reason: string | null;
+  screening_notes: string | null;
+  extraction_json: StudyExtractionData;
+  created_at: string;
+  updated_at: string;
+}
