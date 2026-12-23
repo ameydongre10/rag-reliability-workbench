@@ -2,6 +2,11 @@
 
 An empirical full-stack workbench for evaluating **RAG chunking, retrieval (BM25 / dense / hybrid RRF), cross-encoder & LLM reranking, grounded citation abstention, RQ1–RQ5 experiments, and systematic research study screening/extraction**.
 
+## Live URLs & Repository
+- **Frontend (Vercel):** https://rag-reliability-workbench.vercel.app/workbench
+- **Backend API (Render):** https://rag-reliability-workbench-api.onrender.com ([/health](https://rag-reliability-workbench-api.onrender.com/health) · [/docs](https://rag-reliability-workbench-api.onrender.com/docs))
+- **GitHub Repository:** https://github.com/ameydongre10/rag-reliability-workbench
+
 ## Architecture
 - **Frontend (`apps/web`)**: Next.js 15 (App Router), TypeScript, Tailwind CSS (Swiss Modernist / Scientific Precision, `#F7F7F5` light & slate dark modes). Deployed on **Vercel**. Uploads go **directly** from the browser to FastAPI (`NEXT_PUBLIC_API_URL`) to bypass Vercel payload/timeout limits.
 - **Backend (`apps/api`)**: FastAPI, async SQLAlchemy (`asyncpg`), Alembic, `pgvector` (`vector(768)` + `tsvector`). Deployed on **Render** (`512 MB RAM` budget—zero local ML models, batched embeddings, rate-limit backoff).
@@ -10,7 +15,7 @@ An empirical full-stack workbench for evaluating **RAG chunking, retrieval (BM25
 ## Providers (Environment-Variable Driven, Zero Silent Fallback)
 - **LLM:** Google Gemini (`gemini-2.5-flash` via `google-genai`)
 - **Embeddings:** Google Gemini (`gemini-embedding-001`, `output_dimensionality=768`, L2-normalized)
-- **Reranker:** Cohere Rerank (`rerank-v3.5` via `cohere.ClientV2`), Jina Reranker (`/v1/rerank`), LLM Reranker, or `none` (comparison baseline)
+- **Reranker:** `RERANKER_PROVIDER=auto` automatically selects the highest-priority configured adapter (`cohere` `rerank-v3.5` → `jina` `jina-reranker-v3` → `llm` via Gemini → `none`), while strictly displaying the real provider/model used and surfacing errors without silent fallbacks.
 - **Judge:** Independently configurable (`JUDGE_PROVIDER`, `JUDGE_MODEL`, optional `JUDGE_API_KEY`). All LLM-judged metrics are explicitly labeled **LLM Estimate**.
 
 ---
@@ -83,14 +88,14 @@ npm run build
    - `DATABASE_URL` = your Neon **pooled** connection string
    - `DATABASE_DIRECT_URL` = your Neon **direct** connection string
    - `GEMINI_API_KEY`, `COHERE_API_KEY`, `JINA_API_KEY` (as needed), optional `JUDGE_API_KEY`
-   - `CORS_ORIGINS` = `https://your-vercel-app.vercel.app`
-4. Deploy and wait until `https://<your-render-service>.onrender.com/health` returns `{"status":"ok","database":{"connected":true,"pgvector_version":...}}`.
+   - `CORS_ORIGINS` = `https://rag-reliability-workbench.vercel.app`
+4. Deploy and wait until `https://rag-reliability-workbench-api.onrender.com/health` returns `{"status":"ok","database":{"connected":true,"pgvector_version":...}}`.
 5. Note: Render's free tier sleeps after 15 minutes of inactivity; the workbench automatically displays a `Waking up Render backend…` banner while `/health` warms up, and any interrupted experiments resume automatically via FastAPI startup `lifespan`.
 
 ### Step 3: Vercel Frontend (`apps/web`)
 1. In **Vercel Dashboard** → **Add New… → Project** → import the same repository.
 2. Under **Root Directory**, click **Edit** and set it to `apps/web`.
 3. Under **Environment Variables**, add:
-   - `NEXT_PUBLIC_API_URL` = `https://<your-render-service>.onrender.com` (make sure **Build** / Production + Preview environments are checked; no trailing slash).
+   - `NEXT_PUBLIC_API_URL` = `https://rag-reliability-workbench-api.onrender.com` (make sure **Build** / Production + Preview environments are checked; no trailing slash).
 4. Click **Deploy**.
-5. Once deployed, copy your live `https://<your-vercel-app>.vercel.app` domain back into Render's `CORS_ORIGINS` environment variable and redeploy Render if needed.
+5. Once deployed, confirm `https://rag-reliability-workbench.vercel.app` is set in Render's `CORS_ORIGINS` environment variable and redeploy Render if needed.
