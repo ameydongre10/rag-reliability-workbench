@@ -60,6 +60,20 @@ def test_production_rejects_default_jwt_secret() -> None:
     assert prod_ok.environment == "production"
 
 
+def test_root_endpoint_returns_service_links() -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as client:
+        resp = client.get("/")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "ok"
+        assert body["health"] == "/health"
+        assert body["docs"] == "/docs"
+
+
 def test_safe_provider_summary_never_exposes_keys() -> None:
     s = Settings(
         gemini_api_key="secret-gemini-key",
