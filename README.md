@@ -13,7 +13,7 @@ An empirical full-stack workbench for evaluating **RAG chunking, retrieval (BM25
 - **Database**: PostgreSQL 16 + `pgvector` (local Docker via `docker-compose.yml` first, then **Neon Postgres**).
 
 ## Providers (Environment-Variable Driven, Zero Silent Fallback)
-- **LLM:** Google Gemini (`gemini-2.5-flash` via `google-genai`)
+- **LLM:** Google Gemini (`gemini-3.5-flash-lite` via `google-genai`)
 - **Embeddings:** Google Gemini (`gemini-embedding-001`, `output_dimensionality=768`, L2-normalized)
 - **Reranker:** `RERANKER_PROVIDER=auto` automatically selects the highest-priority configured adapter (`cohere` `rerank-v3.5` → `jina` `jina-reranker-v3` → `llm` via Gemini → `none`), while strictly displaying the real provider/model used and surfacing errors without silent fallbacks.
 - **Judge:** Independently configurable (`JUDGE_PROVIDER`, `JUDGE_MODEL`, optional `JUDGE_API_KEY`). All LLM-judged metrics are explicitly labeled **LLM Estimate**.

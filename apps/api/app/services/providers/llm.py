@@ -36,7 +36,7 @@ class LLMProvider(ABC):
 
 
 class GeminiLLMProvider(LLMProvider):
-    def __init__(self, api_key: str | None, model: str = "gemini-2.5-flash") -> None:
+    def __init__(self, api_key: str | None, model: str = "gemini-3.5-flash-lite") -> None:
         self.provider_name = "gemini"
         self.model_name = model
         if not api_key:

@@ -55,4 +55,4 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
 
 
 def unique_email(prefix: str = "user") -> str:
-    return f"{prefix}-{uuid4().hex[:10]}@example.test"
+    return f"{prefix}-{uuid4().hex[:10]}@example.com"

@@ -25,7 +25,7 @@ services:
       - key: LLM_PROVIDER
         value: gemini
       - key: LLM_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: GEMINI_API_KEY
         sync: false
       - key: EMBEDDING_PROVIDER
@@ -47,6 +47,6 @@ services:
       - key: JUDGE_PROVIDER
         value: gemini
       - key: JUDGE_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: JUDGE_API_KEY
         sync: false

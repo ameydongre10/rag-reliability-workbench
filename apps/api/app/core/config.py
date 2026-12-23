@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # LLM Provider
     llm_provider: Literal["gemini", "mock"] = "gemini"
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3.5-flash-lite"
     gemini_api_key: str | None = None
 
     # Embedding Provider
@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
     # Judge Provider (independently configurable from answer LLM)
     judge_provider: Literal["gemini", "mock"] = "gemini"
-    judge_model: str = "gemini-2.5-flash"
+    judge_model: str = "gemini-3.5-flash-lite"
     judge_api_key: str | None = None
 
     # Upload & Rate limits
