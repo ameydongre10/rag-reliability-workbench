@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = Field(default="dev-only-change-in-production-64-char-secret-key-0123456789abcdef")
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "https://rag-reliability-workbench.vercel.app,http://localhost:3000"
 
     # LLM Provider
     llm_provider: Literal["gemini", "mock"] = "gemini"

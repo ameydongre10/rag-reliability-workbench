@@ -21,7 +21,7 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        sync: false
+        value: https://rag-reliability-workbench.vercel.app,http://localhost:3000
       - key: LLM_PROVIDER
         value: gemini
       - key: LLM_MODEL
