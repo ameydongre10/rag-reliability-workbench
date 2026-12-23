@@ -158,6 +158,33 @@ async def test_strict_no_silent_fallback_policy() -> None:
     assert "JINA_API_KEY" in str(exc_jina.value)
 
 
+def test_auto_reranker_detection_priority() -> None:
+    s_none = Settings(environment="development", reranker_provider="auto")
+    assert s_none.resolved_default_reranker() == "none"
+
+    s_llm = Settings(
+        environment="development", reranker_provider="auto", gemini_api_key="gem-key"
+    )
+    assert s_llm.resolved_default_reranker() == "llm"
+
+    s_jina = Settings(
+        environment="development",
+        reranker_provider="auto",
+        gemini_api_key="gem-key",
+        jina_api_key="jina-key",
+    )
+    assert s_jina.resolved_default_reranker() == "jina"
+
+    s_cohere = Settings(
+        environment="development",
+        reranker_provider="auto",
+        gemini_api_key="gem-key",
+        jina_api_key="jina-key",
+        cohere_api_key="coh-key",
+    )
+    assert s_cohere.resolved_default_reranker() == "cohere"
+
+
 @pytest.mark.asyncio
 async def test_mock_llm_grounded_citation_and_abstention() -> None:
     llm = MockLLMProvider()

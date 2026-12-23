@@ -23,11 +23,13 @@ export interface HealthResponse {
     llm: { provider: string; model: string; configured: boolean };
     embedding: { provider: string; model: string; dim: number; configured: boolean };
     reranker: {
+      configured_mode?: string;
       default_provider: string;
       cohere_model: string;
       cohere_configured: boolean;
       jina_model: string;
       jina_configured: boolean;
+      llm_configured?: boolean;
     };
     judge: { provider: string; model: string; configured: boolean };
   };

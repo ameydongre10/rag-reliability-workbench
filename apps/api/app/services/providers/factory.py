@@ -58,6 +58,8 @@ def build_judge_provider(settings: Settings | None = None) -> LLMProvider:
 def build_rerank_provider(mode: str, settings: Settings | None = None) -> RerankProvider:
     cfg = settings or get_settings()
     norm = mode.strip().lower()
+    if norm == "auto":
+        norm = cfg.resolved_default_reranker()
     if norm == "none":
         return NoneRerankProvider()
     if norm == "cohere":

@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth";
 import type {
   ExperimentDetail,
   ExperimentSummary,
+  HealthResponse,
   QuestionSetSummary,
   RerankerMode,
   RQType,
@@ -42,7 +43,8 @@ export default function ExperimentsPage() {
   const [name, setName] = useState("");
   const [questionSetId, setQuestionSetId] = useState("");
   const [rqType, setRqType] = useState<RQType>("rq2_retrieval_modes");
-  const [reranker, setReranker] = useState<RerankerMode>("cohere");
+  const [reranker, setReranker] = useState<RerankerMode>("llm");
+  const [healthInfo, setHealthInfo] = useState<HealthResponse | null>(null);
   const [topN, setTopN] = useState(12);
   const [topK, setTopK] = useState(4);
   const [includeOffOn, setIncludeOffOn] = useState(true);
@@ -58,12 +60,20 @@ export default function ExperimentsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [exps, qsets] = await Promise.all([
+      const [exps, qsets, health] = await Promise.all([
         apiClient.listExperiments(),
         apiClient.listQuestionSets(),
+        apiClient.health(6000).catch(() => null),
       ]);
       setExperiments(exps);
       setQuestionSets(qsets);
+      if (health) {
+        setHealthInfo(health);
+        const def = health.providers.reranker.default_provider;
+        if (def === "cohere" || def === "jina" || def === "llm" || def === "none") {
+          setReranker(def);
+        }
+      }
       if (!questionSetId && qsets.length > 0) {
         setQuestionSetId(qsets[0].id);
       }
@@ -241,9 +251,15 @@ export default function ExperimentsPage() {
               onChange={(e) => setReranker(e.target.value as RerankerMode)}
               className="w-full h-10 px-2.5 text-xs font-mono border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
             >
-              <option value="cohere">cohere</option>
-              <option value="jina">jina</option>
-              <option value="llm">llm</option>
+              <option value="cohere">
+                cohere {healthInfo ? (healthInfo.providers.reranker.cohere_configured ? "(ready)" : "(key not set)") : ""}
+              </option>
+              <option value="jina">
+                jina {healthInfo ? (healthInfo.providers.reranker.jina_configured ? "(ready)" : "(key not set)") : ""}
+              </option>
+              <option value="llm">
+                llm {healthInfo ? (healthInfo.providers.llm.configured ? "(Gemini ready)" : "") : ""}
+              </option>
               <option value="none">none</option>
             </select>
           </div>

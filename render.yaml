@@ -35,7 +35,7 @@ services:
       - key: EMBEDDING_DIM
         value: "768"
       - key: RERANKER_PROVIDER
-        value: cohere
+        value: auto
       - key: COHERE_API_KEY
         sync: false
       - key: COHERE_RERANK_MODEL

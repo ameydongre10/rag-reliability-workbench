@@ -16,6 +16,7 @@ import { ApiError, apiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type {
   DocumentSummary,
+  HealthResponse,
   RagQueryResponse,
   RerankerMode,
   RetrievalMode,
@@ -27,7 +28,8 @@ export default function WorkbenchPage() {
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
   const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>("hybrid");
-  const [rerankerMode, setRerankerMode] = useState<RerankerMode>("cohere");
+  const [rerankerMode, setRerankerMode] = useState<RerankerMode>("llm");
+  const [healthInfo, setHealthInfo] = useState<HealthResponse | null>(null);
   const [topN, setTopN] = useState(12);
   const [topK, setTopK] = useState(4);
 
@@ -43,6 +45,19 @@ export default function WorkbenchPage() {
     } catch {
       // handled in query or documents view
     }
+  }, []);
+
+  useEffect(() => {
+    void apiClient
+      .health(6000)
+      .then((h) => {
+        setHealthInfo(h);
+        const def = h.providers.reranker.default_provider;
+        if (def === "cohere" || def === "jina" || def === "llm" || def === "none") {
+          setRerankerMode(def);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -186,9 +201,15 @@ export default function WorkbenchPage() {
               onChange={(e) => setRerankerMode(e.target.value as RerankerMode)}
               className="w-full h-10 px-2.5 text-xs font-mono border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
             >
-              <option value="cohere">cohere (cross-encoder)</option>
-              <option value="jina">jina (cross-encoder)</option>
-              <option value="llm">llm reranker</option>
+              <option value="cohere">
+                cohere {healthInfo ? (healthInfo.providers.reranker.cohere_configured ? "(ready)" : "(key not set)") : ""}
+              </option>
+              <option value="jina">
+                jina {healthInfo ? (healthInfo.providers.reranker.jina_configured ? "(ready)" : "(key not set)") : ""}
+              </option>
+              <option value="llm">
+                llm reranker {healthInfo ? (healthInfo.providers.llm.configured ? "(Gemini ready)" : "") : ""}
+              </option>
               <option value="none">none (baseline only)</option>
             </select>
           </div>

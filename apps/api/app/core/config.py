@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 32
 
     # Reranker Provider
-    reranker_provider: Literal["cohere", "jina", "llm", "none", "mock"] = "cohere"
+    reranker_provider: Literal["auto", "cohere", "jina", "llm", "none", "mock"] = "auto"
     cohere_api_key: str | None = None
     cohere_rerank_model: str = "rerank-v3.5"
     jina_api_key: str | None = None
@@ -77,26 +77,41 @@ class Settings(BaseSettings):
     def effective_judge_api_key(self) -> str | None:
         return self.judge_api_key or self.gemini_api_key
 
+    def resolved_default_reranker(self) -> str:
+        """Pick the highest-priority configured reranker when RERANKER_PROVIDER=auto."""
+        if self.reranker_provider != "auto":
+            return self.reranker_provider
+        if self.cohere_api_key:
+            return "cohere"
+        if self.jina_api_key:
+            return "jina"
+        if self.gemini_api_key:
+            return "llm"
+        return "none"
+
     def safe_provider_summary(self) -> dict[str, object]:
         """Return non-secret provider metadata for /health and UI display."""
+        llm_ok = bool(self.gemini_api_key) if self.llm_provider == "gemini" else False
         return {
             "llm": {
                 "provider": self.llm_provider,
                 "model": self.llm_model,
-                "configured": bool(self.gemini_api_key) if self.llm_provider == "gemini" else False,
+                "configured": llm_ok,
             },
             "embedding": {
                 "provider": self.embedding_provider,
                 "model": self.embedding_model,
                 "dim": self.embedding_dim,
-                "configured": bool(self.gemini_api_key) if self.embedding_provider == "gemini" else False,
+                "configured": llm_ok if self.embedding_provider == "gemini" else False,
             },
             "reranker": {
-                "default_provider": self.reranker_provider,
+                "configured_mode": self.reranker_provider,
+                "default_provider": self.resolved_default_reranker(),
                 "cohere_model": self.cohere_rerank_model,
                 "cohere_configured": bool(self.cohere_api_key),
                 "jina_model": self.jina_rerank_model,
                 "jina_configured": bool(self.jina_api_key),
+                "llm_configured": llm_ok,
             },
             "judge": {
                 "provider": self.judge_provider,
