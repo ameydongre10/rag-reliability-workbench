@@ -1,5 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -7,6 +8,7 @@ from app.api.v1 import health
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.limiter import limiter
+from app.services.providers.base import ProviderError
 
 settings = get_settings()
 
@@ -17,6 +19,19 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(ProviderError)
+async def provider_error_handler(_request: Request, exc: ProviderError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "detail": str(exc),
+            "provider": exc.provider,
+            "model": exc.model,
+        },
+    )
+
 
 app.add_middleware(
     CORSMiddleware,
