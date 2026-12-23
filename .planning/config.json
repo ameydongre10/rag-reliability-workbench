@@ -1,0 +1,23 @@
+{
+  "mode": "interactive",
+  "granularity": "standard",
+  "workflow": {
+    "research": true,
+    "plan_check": true,
+    "verifier": true,
+    "commit_docs": true
+  },
+  "design_direction": {
+    "archetype": "Swiss Modernist / Scientific Precision",
+    "light_bg": "#F7F7F5",
+    "dark_bg": "slate",
+    "rules": "1px structural borders, tabular monospace numbers, accessible label+icon+color indicators, no 3D or glass effects"
+  },
+  "providers": {
+    "llm": "google-gemini",
+    "embedding": "google-gemini-768",
+    "reranker": "cohere-primary-jina-adapter-llm-option",
+    "judge": "configurable-independent-gemini",
+    "database": "local-docker-pgvector-then-neon"
+  }
+}
