@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.api.deps import get_current_user
 from app.core.config import get_settings
@@ -131,7 +131,13 @@ async def create_experiment(
 
     if payload.run_immediately:
         if settings.environment == "test":
-            await process_experiment_job(exp.id, AsyncSessionLocal, settings, pace_delay_s=0.0)
+            bind = db.get_bind()
+            sf = (
+                async_sessionmaker(bind=bind, class_=AsyncSession, expire_on_commit=False)
+                if isinstance(bind, AsyncEngine)
+                else AsyncSessionLocal
+            )
+            await process_experiment_job(exp.id, sf, settings, pace_delay_s=0.0)
             await db.refresh(exp)
         else:
             schedule_experiment_task(exp.id, AsyncSessionLocal, settings)
@@ -266,7 +272,13 @@ async def resume_experiment(
     await db.refresh(exp)
 
     if settings.environment == "test":
-        await process_experiment_job(exp.id, AsyncSessionLocal, settings, pace_delay_s=0.0)
+        bind = db.get_bind()
+        sf = (
+            async_sessionmaker(bind=bind, class_=AsyncSession, expire_on_commit=False)
+            if isinstance(bind, AsyncEngine)
+            else AsyncSessionLocal
+        )
+        await process_experiment_job(exp.id, sf, settings, pace_delay_s=0.0)
         await db.refresh(exp)
     else:
         schedule_experiment_task(exp.id, AsyncSessionLocal, settings)

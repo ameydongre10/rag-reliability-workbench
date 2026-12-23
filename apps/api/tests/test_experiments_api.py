@@ -1,7 +1,7 @@
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.session import AsyncSessionLocal
@@ -128,7 +128,13 @@ async def test_acceptance_4_and_7_experiments_and_resume(
     exp2_row.status = "running"
     await db_session.commit()
 
-    resumed = await resume_unfinished_experiments(AsyncSessionLocal, test_settings)
+    bind = db_session.get_bind()
+    sf = (
+        async_sessionmaker(bind=bind, class_=AsyncSession, expire_on_commit=False)
+        if isinstance(bind, AsyncEngine)
+        else AsyncSessionLocal
+    )
+    resumed = await resume_unfinished_experiments(sf, test_settings)
     assert exp2_row.id in resumed
     # Wait for resumed task to complete
     from app.services.experiments.runner import _ACTIVE_TASKS
