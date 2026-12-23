@@ -74,6 +74,14 @@ def test_root_endpoint_returns_service_links() -> None:
         assert body["docs"] == "/docs"
 
 
+def test_cors_origins_strips_trailing_slashes() -> None:
+    s = Settings(cors_origins="https://rag-reliability-workbench.vercel.app/, http://localhost:3000/")
+    assert s.cors_origin_list == [
+        "https://rag-reliability-workbench.vercel.app",
+        "http://localhost:3000",
+    ]
+
+
 def test_safe_provider_summary_never_exposes_keys() -> None:
     s = Settings(
         gemini_api_key="secret-gemini-key",
