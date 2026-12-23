@@ -49,6 +49,17 @@ def test_jwt_roundtrip_and_invalid_rejection() -> None:
         decode_access_token(token + "tamper")
 
 
+def test_production_rejects_default_jwt_secret() -> None:
+    with pytest.raises(ValueError):
+        Settings(environment="production", jwt_secret_key="dev-only-change-in-production-64-char-secret")
+
+    prod_ok = Settings(
+        environment="production",
+        jwt_secret_key="a-strong-unique-production-secret-at-least-32-chars",
+    )
+    assert prod_ok.environment == "production"
+
+
 def test_safe_provider_summary_never_exposes_keys() -> None:
     s = Settings(
         gemini_api_key="secret-gemini-key",

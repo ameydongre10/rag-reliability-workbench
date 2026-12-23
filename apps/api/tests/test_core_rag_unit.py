@@ -123,6 +123,7 @@ async def test_strict_no_silent_fallback_policy() -> None:
     # Mocks forbidden outside test environment
     prod_settings = Settings(
         environment="production",
+        jwt_secret_key="prod-secret-key-for-test-only-at-least-32-chars-long",
         llm_provider="mock",
         embedding_provider="mock",
         gemini_api_key=None,

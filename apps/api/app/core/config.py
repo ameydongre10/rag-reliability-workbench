@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 15 * 1024 * 1024
     rate_limit_auth: str = "10/minute"
     rate_limit_query: str = "30/minute"
+
+    @model_validator(mode="after")
+    def validate_production_secret(self) -> "Settings":
+        if self.environment == "production" and (
+            self.jwt_secret_key.startswith("dev-only-") or len(self.jwt_secret_key) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET_KEY must be set to a strong >=32-char secret in production."
+            )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
