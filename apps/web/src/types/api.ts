@@ -135,3 +135,107 @@ export interface RagHistoryItem {
   token_usage: Record<string, number>;
   created_at: string;
 }
+
+export interface GoldPassage {
+  document_id: string | null;
+  text_snippet: string;
+  notes: string;
+}
+
+export type HumanFaithfulnessLabel = "faithful" | "unfaithful" | "partial";
+export type HumanCitationLabel = "valid" | "invalid" | "missing";
+
+export interface QuestionItem {
+  id: string;
+  question_set_id: string;
+  prompt: string;
+  reference_answer: string | null;
+  unanswerable: boolean;
+  gold_chunk_ids: string[];
+  gold_passages: GoldPassage[];
+  human_faithfulness_label: HumanFaithfulnessLabel | null;
+  human_citation_label: HumanCitationLabel | null;
+  human_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuestionSetSummary {
+  id: string;
+  name: string;
+  description: string;
+  question_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuestionSetDetail extends QuestionSetSummary {
+  questions: QuestionItem[];
+}
+
+export type RQType =
+  | "rq1_chunking_rerank"
+  | "rq2_retrieval_modes"
+  | "rq3_faithfulness_human"
+  | "rq4_closed_book_vs_rag"
+  | "rq5_judge_bias"
+  | "custom";
+
+export interface ExperimentRun {
+  id: string;
+  arm_label: string;
+  config_json: Record<string, unknown>;
+  metrics_json: Record<string, number | boolean | null>;
+  status: string;
+  created_at: string;
+}
+
+export interface ExperimentResult {
+  id: string;
+  experiment_run_id: string;
+  question_id: string;
+  status: string;
+  mode: string;
+  answer: string;
+  abstained: boolean;
+  cited_chunk_ids: string[];
+  candidates_trace: CandidateTrace[];
+  retrieval_metrics: Record<string, number | null>;
+  claim_checks: Array<{
+    claim: string;
+    supported: boolean;
+    cited_chunk_ids: string[];
+    reason: string;
+  }>;
+  faithfulness_score_estimate: number | null;
+  correctness_score_estimate: number | null;
+  needs_no_retrieval_flag: boolean | null;
+  judge_bias_trace: Record<string, unknown> | null;
+  provider_meta: Record<string, unknown>;
+  latency_ms: Record<string, number>;
+  token_usage: Record<string, number>;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface ExperimentSummary {
+  id: string;
+  question_set_id: string;
+  name: string;
+  rq_type: RQType;
+  config_json: Record<string, unknown>;
+  status: string;
+  total_items: number;
+  completed_items: number;
+  error_message: string | null;
+  summary_metrics_json: Record<string, unknown>;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExperimentDetail extends ExperimentSummary {
+  runs: ExperimentRun[];
+  results: ExperimentResult[];
+}

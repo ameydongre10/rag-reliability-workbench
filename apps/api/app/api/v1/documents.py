@@ -122,6 +122,28 @@ async def list_documents(
     return [_to_summary(doc, int(cnt)) for doc, cnt in rows]
 
 
+@router.get("/chunks/search", response_model=list[DocumentChunkOut])
+async def search_user_chunks(
+    q: str = Query(min_length=1, max_length=200),
+    limit: int = Query(default=20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[DocumentChunkOut]:
+    """Search user's chunks by substring for gold chunk/passage labeling."""
+    rows = (
+        await db.execute(
+            select(DocumentChunk)
+            .where(
+                DocumentChunk.user_id == current_user.id,
+                DocumentChunk.content.ilike(f"%{q.strip()}%"),
+            )
+            .order_by(DocumentChunk.created_at.desc())
+            .limit(limit)
+        )
+    ).scalars().all()
+    return [DocumentChunkOut.model_validate(c) for c in rows]
+
+
 @router.get("/{doc_id}", response_model=DocumentDetailOut)
 async def get_document(
     doc_id: UUID,

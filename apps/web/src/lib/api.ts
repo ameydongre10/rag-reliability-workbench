@@ -1,13 +1,23 @@
 import type {
   AuthResponse,
   ChunkStrategy,
+  DocumentChunk,
   DocumentDetail,
   DocumentSummary,
+  ExperimentDetail,
+  ExperimentSummary,
+  GoldPassage,
   HealthResponse,
+  HumanCitationLabel,
+  HumanFaithfulnessLabel,
+  QuestionItem,
+  QuestionSetDetail,
+  QuestionSetSummary,
   RagHistoryItem,
   RagQueryResponse,
   RerankerMode,
   RetrievalMode,
+  RQType,
   UserProfile,
 } from "@/types/api";
 
@@ -84,6 +94,25 @@ async function request<T>(
   }
 }
 
+export async function downloadAuthorizedCsv(path: string, filename: string): Promise<void> {
+  const token = getStoredToken();
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    throw new ApiError(`CSV export failed (${res.status})`, res.status);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const apiClient = {
   health: (timeoutMs = 6000) =>
     request<HealthResponse>("/health", { auth: false, timeoutMs }),
@@ -103,6 +132,8 @@ export const apiClient = {
 
   listDocuments: () => request<DocumentSummary[]>("/api/v1/documents"),
   getDocument: (docId: string) => request<DocumentDetail>(`/api/v1/documents/${docId}`),
+  searchChunks: (q: string) =>
+    request<DocumentChunk[]>(`/api/v1/documents/chunks/search?q=${encodeURIComponent(q)}`),
   uploadDocument: (form: FormData) =>
     request<DocumentSummary>("/api/v1/documents", {
       method: "POST",
@@ -143,4 +174,95 @@ export const apiClient = {
   listRagHistory: () => request<RagHistoryItem[]>("/api/v1/rag/history"),
   getRagHistoryItem: (queryId: string) =>
     request<RagQueryResponse>(`/api/v1/rag/history/${queryId}`),
+
+  // Question Sets & Questions
+  listQuestionSets: () => request<QuestionSetSummary[]>("/api/v1/question-sets"),
+  getQuestionSet: (setId: string) => request<QuestionSetDetail>(`/api/v1/question-sets/${setId}`),
+  createQuestionSet: (payload: { name: string; description: string }) =>
+    request<QuestionSetSummary>("/api/v1/question-sets", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateQuestionSet: (setId: string, payload: { name?: string; description?: string }) =>
+    request<QuestionSetSummary>(`/api/v1/question-sets/${setId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteQuestionSet: (setId: string) =>
+    request<void>(`/api/v1/question-sets/${setId}`, { method: "DELETE" }),
+
+  createQuestion: (
+    setId: string,
+    payload: {
+      prompt: string;
+      reference_answer?: string | null;
+      unanswerable?: boolean;
+      gold_chunk_ids?: string[];
+      gold_passages?: GoldPassage[];
+      human_faithfulness_label?: HumanFaithfulnessLabel | null;
+      human_citation_label?: HumanCitationLabel | null;
+      human_notes?: string | null;
+    }
+  ) =>
+    request<QuestionItem>(`/api/v1/question-sets/${setId}/questions`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateQuestion: (
+    questionId: string,
+    payload: {
+      prompt?: string;
+      reference_answer?: string | null;
+      unanswerable?: boolean;
+      gold_chunk_ids?: string[];
+      gold_passages?: GoldPassage[];
+      human_faithfulness_label?: HumanFaithfulnessLabel | null;
+      human_citation_label?: HumanCitationLabel | null;
+      human_notes?: string | null;
+    }
+  ) =>
+    request<QuestionItem>(`/api/v1/questions/${questionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteQuestion: (questionId: string) =>
+    request<void>(`/api/v1/questions/${questionId}`, { method: "DELETE" }),
+
+  // Experiments
+  listExperiments: () => request<ExperimentSummary[]>("/api/v1/experiments"),
+  getExperiment: (expId: string) => request<ExperimentDetail>(`/api/v1/experiments/${expId}`),
+  createExperiment: (payload: {
+    name: string;
+    question_set_id: string;
+    rq_type: RQType;
+    document_ids?: string[];
+    top_n?: number;
+    top_k?: number;
+    reranker_mode?: RerankerMode;
+    retrieval_modes?: RetrievalMode[];
+    chunk_strategies?: ChunkStrategy[];
+    include_rerank_off_on?: boolean;
+    swap_order?: boolean;
+    strip_markdown?: boolean;
+    run_immediately?: boolean;
+  }) =>
+    request<ExperimentDetail>("/api/v1/experiments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateExperiment: (expId: string, payload: { name?: string; status?: "paused" | "queued" }) =>
+    request<ExperimentSummary>(`/api/v1/experiments/${expId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  resumeExperiment: (expId: string) =>
+    request<ExperimentSummary>(`/api/v1/experiments/${expId}/resume`, {
+      method: "POST",
+    }),
+  deleteExperiment: (expId: string) =>
+    request<void>(`/api/v1/experiments/${expId}`, { method: "DELETE" }),
+  compareExperiments: (ids: string[]) =>
+    request<ExperimentDetail[]>(
+      `/api/v1/experiments/compare?${ids.map((i) => `ids=${encodeURIComponent(i)}`).join("&")}`
+    ),
 };

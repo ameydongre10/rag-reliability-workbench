@@ -1,11 +1,10 @@
 # Project State
 
-- **Current Phase:** Phase 2 — Core RAG Pipeline
-- **Status:** Built & unit/build-verified (pending live Postgres + API keys for live integration tests)
-- **Checks Passed (Phase 2):**
+- **Current Phase:** Phase 3 — Experiments & Evaluation (RQ1–RQ5)
+- **Status:** Built & unit/lint-verified; awaiting Next.js build completion before commit (live DB integration tests pending Docker/Neon)
+- **Checks Passed (Phase 3):**
   - `ruff check app tests alembic`: passed
-  - `pytest tests/test_security_unit.py tests/test_core_rag_unit.py`: 10/10 passed
+  - `pytest` unit tests (`test_security_unit.py`, `test_core_rag_unit.py`, `test_experiments_unit.py`): 14/14 passed
   - `apps/web` `npm run lint`: passed
 - **Pending Live Checks:**
-  - `test_auth_and_health.py` and `test_core_rag_api.py` require running Docker Postgres + `pgvector` (or Neon `DATABASE_URL`)
-  - Live Gemini, Cohere, and Jina API calls require keys in `.env`
+  - `test_auth_and_health.py`, `test_core_rag_api.py`, `test_experiments_api.py` (requires Postgres + `pgvector`)
