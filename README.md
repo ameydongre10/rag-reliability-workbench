@@ -8,7 +8,7 @@ An empirical full-stack workbench for evaluating **RAG chunking, retrieval (BM25
 - **GitHub Repository:** https://github.com/ameydongre10/rag-reliability-workbench
 
 ## Architecture
-- **Frontend (`apps/web`)**: Next.js 15 (App Router), TypeScript, Tailwind CSS (Swiss Modernist / Scientific Precision, `#F7F7F5` light & slate dark modes). Deployed on **Vercel**. Uploads go **directly** from the browser to FastAPI (`NEXT_PUBLIC_API_URL`) to bypass Vercel payload/timeout limits.
+- **Frontend (`apps/web`)**: Next.js 15 (App Router), TypeScript, Tailwind CSS (Swiss Modernist / Scientific Precision, ballpoint blue on cool paper, indigo dark mode, yellow only for cited evidence). Deployed on **Vercel**. Uploads go **directly** from the browser to FastAPI (`NEXT_PUBLIC_API_URL`) to bypass Vercel payload/timeout limits.
 - **Backend (`apps/api`)**: FastAPI, async SQLAlchemy (`asyncpg`), Alembic, `pgvector` (`vector(768)` + `tsvector`). Deployed on **Render** (`512 MB RAM` budget—zero local ML models, batched embeddings, rate-limit backoff).
 - **Database**: PostgreSQL 16 + `pgvector` (local Docker via `docker-compose.yml` first, then **Neon Postgres**).
 
@@ -90,7 +90,7 @@ npm run build
    - `GEMINI_API_KEY`, `COHERE_API_KEY`, `JINA_API_KEY` (as needed), optional `JUDGE_API_KEY`
    - `CORS_ORIGINS` = `https://rag-reliability-workbench.vercel.app`
 4. Deploy and wait until `https://rag-reliability-workbench-api.onrender.com/health` returns `{"status":"ok","database":{"connected":true,"pgvector_version":...}}`.
-5. Note: Render's free tier sleeps after 15 minutes of inactivity; the workbench automatically displays a `Waking up Render backend…` banner while `/health` warms up, and any interrupted experiments resume automatically via FastAPI startup `lifespan`.
+5. Note: Render's free tier sleeps after 15 minutes of inactivity; the workbench automatically displays a `Waking up the server.` banner while `/health` warms up, and any interrupted experiments resume automatically via FastAPI startup `lifespan`.
 
 ### Step 3: Vercel Frontend (`apps/web`)
 1. In **Vercel Dashboard** → **Add New… → Project** → import the same repository.

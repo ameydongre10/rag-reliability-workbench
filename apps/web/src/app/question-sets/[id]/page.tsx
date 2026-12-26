@@ -3,9 +3,30 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { ApiError, apiClient } from "@/lib/api";
+import { ArrowLeft, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  DialogForm,
+  EmptyState,
+  ErrorNotice,
+  Field,
+  IconButton,
+  Loading,
+  PageHeader,
+  Panel,
+  RowActions,
+  SignInPrompt,
+  Table,
+  Td,
+  Tr,
+  buttonClass,
+} from "@/components/ui";
+import { apiClient } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { errorText, plural } from "@/lib/format";
 import type {
   DocumentChunk,
   HumanCitationLabel,
@@ -14,93 +35,134 @@ import type {
   QuestionSetDetail,
 } from "@/types/api";
 
-export default function QuestionSetDetailPage() {
-  const params = useParams<{ id: string }>();
-  const setId = params.id;
-  const { user, loading: authLoading } = useAuth();
+const FAITHFULNESS: Record<HumanFaithfulnessLabel, string> = {
+  faithful: "Faithful",
+  partial: "Partly faithful",
+  unfaithful: "Unfaithful",
+};
+const CITATION: Record<HumanCitationLabel, string> = {
+  valid: "Valid",
+  invalid: "Invalid",
+  missing: "Missing",
+};
 
-  const [detail, setDetail] = useState<QuestionSetDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+function GoldChunkPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<DocumentChunk[] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Add / Edit form state
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState("");
-  const [refAnswer, setRefAnswer] = useState("");
-  const [unanswerable, setUnanswerable] = useState(false);
-  const [goldChunkIds, setGoldChunkIds] = useState<string[]>([]);
-  const [goldSnippet, setGoldSnippet] = useState("");
-  const [humanFaith, setHumanFaith] = useState<HumanFaithfulnessLabel | "">("");
-  const [humanCite, setHumanCite] = useState<HumanCitationLabel | "">("");
-  const [humanNotes, setHumanNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  // Chunk search for gold labeling
-  const [chunkQuery, setChunkQuery] = useState("");
-  const [chunkHits, setChunkHits] = useState<DocumentChunk[]>([]);
-
-  const loadDetail = useCallback(async () => {
-    setLoading(true);
+  const search = async () => {
+    if (!query.trim()) return;
+    setBusy(true);
     setError(null);
     try {
-      setDetail(await apiClient.getQuestionSet(setId));
+      setHits(await apiClient.searchChunks(query.trim()));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load question set.");
+      setError(errorText(err, "The search didn't work. Try again."));
     } finally {
-      setLoading(false);
-    }
-  }, [setId]);
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      void loadDetail();
-    } else if (!authLoading) {
-      setLoading(false);
-    }
-  }, [authLoading, user, loadDetail]);
-
-  const resetForm = () => {
-    setEditingId(null);
-    setPrompt("");
-    setRefAnswer("");
-    setUnanswerable(false);
-    setGoldChunkIds([]);
-    setGoldSnippet("");
-    setHumanFaith("");
-    setHumanCite("");
-    setHumanNotes("");
-  };
-
-  const loadForEdit = (q: QuestionItem) => {
-    setEditingId(q.id);
-    setPrompt(q.prompt);
-    setRefAnswer(q.reference_answer || "");
-    setUnanswerable(q.unanswerable);
-    setGoldChunkIds(q.gold_chunk_ids || []);
-    setGoldSnippet(q.gold_passages?.[0]?.text_snippet || "");
-    setHumanFaith(q.human_faithfulness_label || "");
-    setHumanCite(q.human_citation_label || "");
-    setHumanNotes(q.human_notes || "");
-  };
-
-  const handleChunkSearch = async () => {
-    if (!chunkQuery.trim()) return;
-    try {
-      setChunkHits(await apiClient.searchChunks(chunkQuery.trim()));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Chunk search failed.");
+      setBusy(false);
     }
   };
 
-  const toggleGoldChunk = (cid: string) => {
-    setGoldChunkIds((prev) =>
-      prev.includes(cid) ? prev.filter((x) => x !== cid) : [...prev, cid]
-    );
-  };
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  return (
+    <div className="space-y-3">
+      <div className="flex items-end gap-2">
+        <Field label="Find the chunks that hold the answer" className="min-w-0 flex-1">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter here searches; without this it would submit the question form.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void search();
+              }
+            }}
+            placeholder="Keyword from the passage"
+            className="control"
+          />
+        </Field>
+        <Button onClick={() => void search()} busy={busy}>
+          Search
+        </Button>
+      </div>
+      {error && <ErrorNotice>{error}</ErrorNotice>}
+      {hits !== null &&
+        (hits.length === 0 ? (
+          <p className="text-sm text-soft">No chunks contain that text. Try another word.</p>
+        ) : (
+          <ul className="max-h-60 divide-y divide-rule overflow-y-auto border border-rule">
+            {hits.map((c) => (
+              <li key={c.id}>
+                <label
+                  className={`flex cursor-pointer items-start gap-3 px-3 py-2.5 text-sm ${
+                    value.includes(c.id) ? "bg-sunk" : ""
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={value.includes(c.id)}
+                    onChange={() => toggle(c.id)}
+                    className="mt-1 h-4 w-4 shrink-0 accent-pen"
+                  />
+                  <span className="line-clamp-3">{c.content}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        ))}
+      {value.length > 0 && (
+        <div>
+          <p className="text-sm">{plural(value.length, "chunk")} marked as evidence</p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {value.map((id) => (
+              <li key={id} className="flex items-center border border-rule pl-2.5 font-mono text-xs" title={id}>
+                {id.slice(0, 8)}
+                <button
+                  type="button"
+                  aria-label={`Remove chunk ${id.slice(0, 8)}`}
+                  onClick={() => toggle(id)}
+                  className="flex h-8 w-8 items-center justify-center text-soft hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuestionDialog({
+  setId,
+  question,
+  onClose,
+  onDone,
+}: {
+  setId: string;
+  question: QuestionItem | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [prompt, setPrompt] = useState(question?.prompt ?? "");
+  const [refAnswer, setRefAnswer] = useState(question?.reference_answer ?? "");
+  const [unanswerable, setUnanswerable] = useState(question?.unanswerable ?? false);
+  const [goldChunkIds, setGoldChunkIds] = useState<string[]>(question?.gold_chunk_ids ?? []);
+  const [goldSnippet, setGoldSnippet] = useState(question?.gold_passages?.[0]?.text_snippet ?? "");
+  const [humanFaith, setHumanFaith] = useState<HumanFaithfulnessLabel | "">(question?.human_faithfulness_label ?? "");
+  const [humanCite, setHumanCite] = useState<HumanCitationLabel | "">(question?.human_citation_label ?? "");
+  const [humanNotes, setHumanNotes] = useState(question?.human_notes ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setBusy(true);
     setError(null);
     const payload = {
       prompt,
@@ -115,296 +177,274 @@ export default function QuestionSetDetailPage() {
       human_notes: humanNotes.trim() || null,
     };
     try {
-      if (editingId) {
-        await apiClient.updateQuestion(editingId, payload);
-      } else {
-        await apiClient.createQuestion(setId, payload);
-      }
-      resetForm();
-      await loadDetail();
+      if (question) await apiClient.updateQuestion(question.id, payload);
+      else await apiClient.createQuestion(setId, payload);
+      onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to save question.");
-    } finally {
-      setSaving(false);
+      setError(errorText(err, "The question wasn't saved. Check your connection and try again."));
+      setBusy(false);
     }
   };
 
-  const handleDelete = async (qid: string) => {
+  return (
+    <Dialog title={question ? "Edit question" : "Add question"} busy={busy} onClose={onClose}>
+      <DialogForm
+        submitLabel={question ? "Save" : "Add question"}
+        busyLabel="Saving…"
+        busy={busy}
+        error={error}
+        onSubmit={() => void submit()}
+        onCancel={onClose}
+      >
+        <Field label="Question">
+          <textarea
+            required
+            minLength={2}
+            maxLength={4000}
+            rows={2}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            className="control"
+          />
+        </Field>
+        <Checkbox
+          checked={unanswerable}
+          onChange={setUnanswerable}
+          label="The documents can't answer this"
+          hint="The system should abstain."
+        />
+        <Field label="Reference answer (optional)" hint="Used to score correctness and to check the judge for bias.">
+          <textarea
+            maxLength={8000}
+            rows={3}
+            value={refAnswer}
+            onChange={(e) => setRefAnswer(e.target.value)}
+            className="control"
+          />
+        </Field>
+
+        <fieldset className="space-y-4 border-t border-rule pt-5">
+          <legend className="float-left mb-4 w-full text-base font-semibold">Evidence</legend>
+          <div className="clear-both space-y-4">
+            <GoldChunkPicker value={goldChunkIds} onChange={setGoldChunkIds} />
+            <Field label="Or match by text (optional)" hint="Any chunk containing this exact text counts as evidence.">
+              <input
+                type="text"
+                maxLength={2000}
+                value={goldSnippet}
+                onChange={(e) => setGoldSnippet(e.target.value)}
+                className="control"
+              />
+            </Field>
+          </div>
+        </fieldset>
+
+        <fieldset className="border-t border-rule pt-5">
+          <legend className="float-left mb-4 w-full text-base font-semibold">Human review</legend>
+          <div className="clear-both grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Is the answer faithful?">
+              <select
+                value={humanFaith}
+                onChange={(e) => setHumanFaith(e.target.value as HumanFaithfulnessLabel | "")}
+                className="control"
+              >
+                <option value="">Not labelled</option>
+                {Object.entries(FAITHFULNESS).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Are the citations valid?">
+              <select
+                value={humanCite}
+                onChange={(e) => setHumanCite(e.target.value as HumanCitationLabel | "")}
+                className="control"
+              >
+                <option value="">Not labelled</option>
+                {Object.entries(CITATION).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Notes (optional)" className="sm:col-span-2">
+              <textarea
+                maxLength={2000}
+                rows={2}
+                value={humanNotes}
+                onChange={(e) => setHumanNotes(e.target.value)}
+                className="control"
+              />
+            </Field>
+          </div>
+        </fieldset>
+      </DialogForm>
+    </Dialog>
+  );
+}
+
+export default function QuestionSetDetailPage() {
+  const { id: setId } = useParams<{ id: string }>();
+  const { user, loading: authLoading } = useAuth();
+  const [detail, setDetail] = useState<QuestionSetDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<{ question: QuestionItem | null } | null>(null);
+  const [deleting, setDeleting] = useState<QuestionItem | null>(null);
+
+  const loadDetail = useCallback(async () => {
     setError(null);
     try {
-      await apiClient.deleteQuestion(qid);
-      await loadDetail();
+      setDetail(await apiClient.getQuestionSet(setId));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to delete question.");
+      setError(errorText(err, "Couldn't load this question set. Check your connection and reload the page."));
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [setId]);
 
-  if (loading) {
-    return <div className="p-6 text-xs font-mono">Loading question set…</div>;
+  useEffect(() => {
+    if (!authLoading && user) void loadDetail();
+  }, [authLoading, user, loadDetail]);
+
+  if (authLoading) return <Loading>Loading your workspace…</Loading>;
+  if (!user) return <SignInPrompt>Sign in to see this question set.</SignInPrompt>;
+  if (loading) return <Loading>Loading question set…</Loading>;
+
+  const back = (
+    <Link href="/question-sets" className="inline-flex items-center gap-1.5 text-sm text-soft hover:text-ink">
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      Question sets
+    </Link>
+  );
+
+  if (!detail) {
+    return (
+      <div className="space-y-4">
+        {back}
+        <ErrorNotice>{error || "This question set doesn't exist."}</ErrorNotice>
+      </div>
+    );
   }
+
+  const addButton = (
+    <Button variant="primary" onClick={() => setForm({ question: null })}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      Add question
+    </Button>
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rule-light dark:border-rule-dark pb-4">
-        <div>
-          <Link
-            href="/question-sets"
-            className="inline-flex items-center gap-1 text-xs underline text-slate-600 dark:text-slate-400 mb-1"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            All Question Sets
-          </Link>
-          <h1 className="text-lg font-semibold tracking-tight">{detail?.name || "Question Set"}</h1>
-          <p className="text-xs text-slate-600 dark:text-slate-400">{detail?.description}</p>
-        </div>
-        <Link
-          href="/experiments"
-          className="inline-flex h-9 items-center bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 px-3 text-xs font-semibold"
+      <div className="space-y-3">
+        {back}
+        <PageHeader
+          title={detail.name}
+          actions={
+            <>
+              {detail.questions.length > 0 && (
+                <Link href={`/experiments?set=${detail.id}`} className={buttonClass()}>
+                  Run experiment
+                </Link>
+              )}
+              {addButton}
+            </>
+          }
         >
-          Run Experiment on Set →
-        </Link>
+          {detail.description}
+        </PageHeader>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="border border-red-400 bg-red-50 dark:bg-red-950/50 px-4 py-3 text-xs text-red-900 dark:text-red-200 flex items-center gap-2"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
 
-      <form
-        onSubmit={handleSave}
-        className="border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface p-5 space-y-4"
-      >
-        <div className="flex items-center justify-between border-b border-rule-light dark:border-rule-dark pb-2">
-          <h2 className="text-sm font-semibold">
-            {editingId ? "Edit Question & Gold Labels" : "Add Question & Gold Labels"}
-          </h2>
-          {editingId && (
-            <button type="button" onClick={resetForm} className="text-xs underline">
-              Cancel edit
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="q-prompt" className="block text-xs font-medium mb-1">
-              Question Prompt
-            </label>
-            <textarea
-              id="q-prompt"
-              required
-              rows={2}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className="w-full p-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            />
-          </div>
-          <div>
-            <label htmlFor="q-ref" className="block text-xs font-medium mb-1">
-              Reference Answer (for RQ4/RQ5 correctness &amp; judge checks)
-            </label>
-            <textarea
-              id="q-ref"
-              rows={2}
-              value={refAnswer}
-              onChange={(e) => setRefAnswer(e.target.value)}
-              className="w-full p-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-          <div>
-            <label htmlFor="q-snippet" className="block text-xs font-medium mb-1">
-              Gold Passage Text Snippet (optional)
-            </label>
-            <input
-              id="q-snippet"
-              type="text"
-              value={goldSnippet}
-              onChange={(e) => setGoldSnippet(e.target.value)}
-              placeholder="Substring expected in relevant chunk"
-              className="w-full h-9 px-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="q-hfaith" className="block text-xs font-medium mb-1">
-              Human Faithfulness Label (RQ3)
-            </label>
-            <select
-              id="q-hfaith"
-              value={humanFaith}
-              onChange={(e) => setHumanFaith(e.target.value as HumanFaithfulnessLabel | "")}
-              className="w-full h-9 px-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            >
-              <option value="">Unlabeled</option>
-              <option value="faithful">faithful</option>
-              <option value="partial">partial</option>
-              <option value="unfaithful">unfaithful</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="q-hcite" className="block text-xs font-medium mb-1">
-              Human Citation Label (RQ3)
-            </label>
-            <select
-              id="q-hcite"
-              value={humanCite}
-              onChange={(e) => setHumanCite(e.target.value as HumanCitationLabel | "")}
-              className="w-full h-9 px-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            >
-              <option value="">Unlabeled</option>
-              <option value="valid">valid</option>
-              <option value="invalid">invalid</option>
-              <option value="missing">missing</option>
-            </select>
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs h-9 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={unanswerable}
-              onChange={(e) => setUnanswerable(e.target.checked)}
-            />
-            <span>Unanswerable (expects abstention)</span>
-          </label>
-        </div>
-
-        <div className="border-t border-rule-light dark:border-rule-dark pt-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium">
-              Gold Chunk Picker ({goldChunkIds.length} selected):
-            </span>
-            <input
-              type="text"
-              value={chunkQuery}
-              onChange={(e) => setChunkQuery(e.target.value)}
-              placeholder="Search uploaded chunks by keyword…"
-              className="h-8 px-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark w-64"
-            />
-            <button
-              type="button"
-              onClick={() => void handleChunkSearch()}
-              className="inline-flex h-8 items-center gap-1 border border-rule-light dark:border-rule-dark px-2.5 text-xs"
-            >
-              <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              Find Chunks
-            </button>
-          </div>
-
-          {chunkHits.length > 0 && (
-            <div className="max-h-48 overflow-y-auto border border-rule-light dark:border-rule-dark divide-y divide-rule-light dark:divide-rule-dark">
-              {chunkHits.map((c) => {
-                const selected = goldChunkIds.includes(c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => toggleGoldChunk(c.id)}
-                    className={`w-full text-left p-2 text-xs flex items-start gap-2 ${
-                      selected ? "bg-emerald-50 dark:bg-emerald-950/40" : ""
-                    }`}
-                  >
-                    <span className="font-mono shrink-0 mt-0.5">
-                      {selected ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : "+"}
-                    </span>
-                    <div>
-                      <span className="font-mono text-[11px] text-slate-500">
-                        chunk:{c.id.slice(0, 8)} (#{c.chunk_index})
-                      </span>
-                      <p className="line-clamp-2">{c.content}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="h-9 px-4 inline-flex items-center gap-1.5 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs font-semibold"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          {saving ? "Saving…" : editingId ? "Update Question" : "Add Question"}
-        </button>
-      </form>
-
-      <div className="border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-rule-light dark:border-rule-dark bg-canvas-muted dark:bg-canvas-darkMuted font-mono text-[11px] uppercase">
-              <th className="py-2.5 px-3">Question &amp; Reference</th>
-              <th className="py-2.5 px-3">Gold Labels</th>
-              <th className="py-2.5 px-3">Human RQ3 Labels</th>
-              <th className="py-2.5 px-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!detail?.questions.length ? (
-              <tr>
-                <td colSpan={4} className="py-8 px-3 text-center text-slate-500">
-                  No questions in this set yet.
-                </td>
-              </tr>
-            ) : (
-              detail.questions.map((q) => (
-                <tr key={q.id} className="border-b border-rule-light dark:border-rule-dark align-top">
-                  <td className="py-2.5 px-3 max-w-md">
-                    <div className="font-medium">{q.prompt}</div>
+      <Panel>
+        {detail.questions.length === 0 ? (
+          <EmptyState title="No questions yet" action={addButton}>
+            Add a question, then mark the chunks that should be found for it.
+          </EmptyState>
+        ) : (
+          <Table head={["Question", "Evidence", "Human review", "Actions"]}>
+            {detail.questions.map((q) => {
+              const labelled = q.gold_chunk_ids.length > 0 || q.gold_passages.length > 0;
+              return (
+                <Tr key={q.id}>
+                  <Td>
+                    <p className="max-w-[65ch] break-words font-medium">{q.prompt}</p>
                     {q.reference_answer && (
-                      <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                        Ref: {q.reference_answer}
-                      </div>
+                      <p className="mt-0.5 line-clamp-3 max-w-[65ch] text-meta text-soft">{q.reference_answer}</p>
                     )}
-                    {q.unanswerable && (
-                      <span className="inline-block mt-1 font-mono text-[10px] border border-amber-500 px-1.5 py-0.5 text-amber-800 dark:text-amber-300">
-                        UNANSWERABLE
-                      </span>
+                  </Td>
+                  <Td label="Evidence">
+                    {q.unanswerable ? (
+                      <span className="text-warn">Should abstain</span>
+                    ) : labelled ? (
+                      <>
+                        {q.gold_chunk_ids.length > 0 && (
+                          <span className="block">{plural(q.gold_chunk_ids.length, "chunk")}</span>
+                        )}
+                        {q.gold_passages.length > 0 && <span className="block">Text match</span>}
+                      </>
+                    ) : (
+                      <span className="text-soft">Not labelled</span>
                     )}
-                  </td>
-                  <td className="py-2.5 px-3 font-mono text-[11px]">
-                    <div>{q.gold_chunk_ids.length} gold chunk(s)</div>
-                    <div>{q.gold_passages.length} passage snippet(s)</div>
-                  </td>
-                  <td className="py-2.5 px-3 font-mono text-[11px]">
-                    <div>faith: {q.human_faithfulness_label || "—"}</div>
-                    <div>cite: {q.human_citation_label || "—"}</div>
-                  </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => loadForEdit(q)}
-                        className="inline-flex h-8 items-center gap-1 border border-rule-light dark:border-rule-dark px-2"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(q.id)}
-                        className="inline-flex h-8 items-center gap-1 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 px-2"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+                  </Td>
+                  <Td label="Human review">
+                    {q.human_faithfulness_label || q.human_citation_label ? (
+                      <>
+                        {q.human_faithfulness_label && (
+                          <span className="block">{FAITHFULNESS[q.human_faithfulness_label]}</span>
+                        )}
+                        {q.human_citation_label && (
+                          <span className="block">Citations {CITATION[q.human_citation_label].toLowerCase()}</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-soft">Not labelled</span>
+                    )}
+                  </Td>
+                  <RowActions>
+                    <Button size="sm" onClick={() => setForm({ question: q })}>
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                      Edit
+                    </Button>
+                    <IconButton label={`Delete question: ${q.prompt}`} onClick={() => setDeleting(q)}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </IconButton>
+                  </RowActions>
+                </Tr>
+              );
+            })}
+          </Table>
+        )}
+      </Panel>
+
+      {form && (
+        <QuestionDialog
+          setId={setId}
+          question={form.question}
+          onClose={() => setForm(null)}
+          onDone={() => {
+            setForm(null);
+            void loadDetail();
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this question?"
+          confirmLabel="Delete question"
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await apiClient.deleteQuestion(deleting.id);
+            void loadDetail();
+          }}
+        >
+          “{deleting.prompt}” will be removed, along with its results in past experiments. This can&apos;t be undone.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

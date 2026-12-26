@@ -3,71 +3,66 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  BookOpen,
-  FileText,
-  FlaskConical,
-  HelpCircle,
-  History,
-  LogOut,
-  Menu,
-  SearchCheck,
-  X,
-} from "lucide-react";
-import { BackendStatusBanner } from "@/components/BackendStatusBanner";
+import { Menu, X } from "lucide-react";
+import { BackendBanner, BackendFooter, useBackendHealth } from "@/components/BackendStatus";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Button, IconButton, buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 
 const NAV_ITEMS = [
-  { href: "/workbench", label: "Workbench", icon: SearchCheck },
-  { href: "/documents", label: "Documents", icon: FileText },
-  { href: "/question-sets", label: "Question Sets", icon: HelpCircle },
-  { href: "/experiments", label: "Experiments", icon: FlaskConical },
-  { href: "/studies", label: "Studies", icon: BookOpen },
-  { href: "/history", label: "History", icon: History },
+  { href: "/workbench", label: "Workbench" },
+  { href: "/documents", label: "Documents" },
+  { href: "/question-sets", label: "Question sets" },
+  { href: "/experiments", label: "Experiments" },
+  { href: "/studies", label: "Studies" },
+  { href: "/history", label: "History" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, loading, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const backend = useBackendHealth();
+
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   const handleLogout = () => {
     logout();
-    setMobileMenuOpen(false);
+    setMenuOpen(false);
     router.push("/login");
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-canvas-light dark:bg-canvas-dark text-slate-900 dark:text-slate-100">
-      <BackendStatusBanner />
-      <header className="border-b border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface">
-        <div className="max-w-[1440px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6 min-w-0">
-            <Link
-              href="/workbench"
-              className="font-mono text-sm font-semibold tracking-tight whitespace-nowrap text-slate-950 dark:text-white"
-            >
-              RAG RELIABILITY WORKBENCH
+    <div className="flex min-h-dvh flex-col bg-canvas text-ink">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-20 focus:bg-pen focus:px-3 focus:py-2 focus:text-sm focus:text-on-pen"
+      >
+        Skip to content
+      </a>
+      <header className="border-b border-rule bg-surface">
+        <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex h-full min-w-0 items-center gap-6">
+            <Link href="/workbench" className="truncate text-[15px] font-semibold tracking-tight">
+              RAG Reliability Workbench
             </Link>
             {user && (
-              <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
+              <nav aria-label="Primary" className="hidden h-full lg:flex">
                 {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const active = isActive(item.href);
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`inline-flex h-10 items-center gap-1.5 px-3 text-xs font-medium border transition-colors ${
+                      aria-current={active ? "page" : undefined}
+                      className={`flex h-full items-center border-y-2 border-t-transparent px-3 text-sm transition-colors ${
                         active
-                          ? "border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950"
-                          : "border-transparent text-slate-700 dark:text-slate-300 hover:border-rule-light dark:hover:border-rule-dark hover:bg-canvas-muted dark:hover:bg-slate-800"
+                          ? "border-b-pen font-medium text-ink"
+                          : "border-b-transparent text-soft hover:text-ink"
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{item.label}</span>
+                      {item.label}
                     </Link>
                   );
                 })}
@@ -75,82 +70,74 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
             <ThemeToggle />
             {user ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden sm:inline font-mono text-xs text-slate-600 dark:text-slate-300 border border-rule-light dark:border-rule-dark px-2.5 py-2">
+              <>
+                <span className="hidden max-w-[14rem] truncate text-meta text-soft xl:inline" title={user.email}>
                   {user.email}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex h-10 items-center gap-1.5 border border-rule-light dark:border-rule-dark px-3 text-xs font-medium hover:bg-canvas-muted dark:hover:bg-slate-800 active:scale-[0.98]"
+                <Button size="sm" onClick={handleLogout} className="hidden lg:inline-flex">
+                  Sign out
+                </Button>
+                <IconButton
+                  label={menuOpen ? "Close menu" : "Open menu"}
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((v) => !v)}
+                  className="lg:hidden"
                 >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Sign out</span>
-                </button>
-                <button
-                  type="button"
-                  aria-expanded={mobileMenuOpen}
-                  aria-label="Toggle navigation menu"
-                  onClick={() => setMobileMenuOpen((v) => !v)}
-                  className="lg:hidden inline-flex h-10 w-10 items-center justify-center border border-rule-light dark:border-rule-dark"
-                >
-                  {mobileMenuOpen ? (
-                    <X className="h-4 w-4" aria-hidden="true" />
+                  {menuOpen ? (
+                    <X className="h-5 w-5" aria-hidden="true" />
                   ) : (
-                    <Menu className="h-4 w-4" aria-hidden="true" />
+                    <Menu className="h-5 w-5" aria-hidden="true" />
                   )}
-                </button>
-              </div>
+                </IconButton>
+              </>
             ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/login"
-                  className="inline-flex h-10 items-center border border-rule-light dark:border-rule-dark px-3 text-xs font-medium hover:bg-canvas-muted dark:hover:bg-slate-800"
-                >
+              !loading &&
+              pathname !== "/login" && (
+                <Link href="/login" className={buttonClass("secondary", "sm")}>
                   Sign in
                 </Link>
-                <Link
-                  href="/register"
-                  className="inline-flex h-10 items-center border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 px-3 text-xs font-medium"
-                >
-                  Register
-                </Link>
-              </div>
+              )
             )}
           </div>
         </div>
 
-        {user && mobileMenuOpen && (
-          <nav
-            aria-label="Mobile"
-            className="lg:hidden border-t border-rule-light dark:border-rule-dark px-4 py-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-canvas-light dark:bg-canvas-dark"
-          >
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`inline-flex h-10 items-center gap-1.5 px-3 text-xs font-medium border ${
-                    active
-                      ? "border-slate-900 dark:border-slate-200 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950"
-                      : "border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+        {user && menuOpen && (
+          <div className="border-t border-rule px-4 pb-4 pt-2 sm:px-6 lg:hidden">
+            <nav aria-label="Primary">
+              {NAV_ITEMS.map((item) => {
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMenuOpen(false)}
+                    className={`flex h-11 items-center border-l-2 pl-3 ${
+                      active ? "border-pen font-medium" : "border-transparent text-soft"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="mt-2 flex items-center justify-between gap-4 border-t border-rule pt-3">
+              <span className="truncate text-meta text-soft">{user.email}</span>
+              <Button size="sm" onClick={handleLogout}>
+                Sign out
+              </Button>
+            </div>
+          </div>
         )}
       </header>
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 py-6">{children}</main>
+      <BackendBanner {...backend} />
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 outline-none sm:px-6">
+        {children}
+      </main>
+      <BackendFooter {...backend} />
     </div>
   );
 }
