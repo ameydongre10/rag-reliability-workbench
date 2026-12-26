@@ -3,37 +3,135 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --canvas: #f3f5fb;
+    --surface: #ffffff;
+    --sunk: #e8ecf8;
+    --rule: #d0d7ea;
+    --field: #7c86a6;
+    --ink: #141a35;
+    --soft: #4a5374;
+    --pen: #2440c2;
+    --on-pen: #ffffff;
+    /* Highlighter: used only for cited evidence. */
+    --mark: #ffe45c;
+    --mark-ink: #2b2400;
+    --ok: #04724d;
+    --warn: #8a3f0a;
+    --warn-bg: #fff7e0;
+    --bad: #b3152f;
+    --bad-bg: #fdeff1;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --canvas: #0f1329;
+    --surface: #181e3b;
+    --sunk: #242c52;
+    --rule: #343e6b;
+    --field: #7480b0;
+    --ink: #eef1ff;
+    --soft: #b4bddf;
+    --pen: #a5b6ff;
+    --on-pen: #0f1329;
+    --mark: #f5d547;
+    --mark-ink: #2b2400;
+    --ok: #4ade9f;
+    --warn: #fbbf24;
+    --warn-bg: #33270f;
+    --bad: #ff9fae;
+    --bad-bg: #3d1629;
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scrollbar-gutter: stable;
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
   }
 
   body {
-    background-color: #f7f7f5;
-    color: #111827;
+    background-color: var(--canvas);
+    color: var(--ink);
   }
 
-  html.dark body {
-    background-color: #0f172a;
-    color: #f1f5f9;
-  }
-
-  a:focus-visible,
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid #0f172a;
+  :focus-visible {
+    outline: 2px solid var(--pen);
     outline-offset: 2px;
   }
 
-  html.dark a:focus-visible,
-  html.dark button:focus-visible,
-  html.dark input:focus-visible,
-  html.dark select:focus-visible,
-  html.dark textarea:focus-visible {
-    outline: 2px solid #f1f5f9;
-    outline-offset: 2px;
+  /* Browsers size fieldsets to their widest child, which overflows phones. */
+  fieldset {
+    min-width: 0;
+  }
+
+  ::placeholder {
+    color: var(--soft);
+    opacity: 0.85;
+  }
+}
+
+@layer components {
+  .control {
+    @apply block h-10 w-full border border-field bg-surface px-3 text-sm text-ink disabled:opacity-60;
+  }
+  /* 16px on phones stops iOS zooming into the field on focus. */
+  @media (max-width: 639px) {
+    .control {
+      @apply text-base;
+    }
+  }
+  textarea.control {
+    @apply h-auto py-2 leading-relaxed;
+  }
+
+  dialog.modal {
+    @apply m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] flex-col border border-field bg-surface p-0 text-ink;
+  }
+  dialog.modal[open] {
+    @apply flex;
+  }
+  dialog.modal::backdrop {
+    background: rgb(12 16 38 / 0.6);
+  }
+
+  /* Rows become labelled blocks below 768px, so tables never scroll sideways on a phone. */
+  @media (max-width: 767px) {
+    .stack-table,
+    .stack-table tbody,
+    .stack-table tr,
+    .stack-table td {
+      display: block;
+      width: 100%;
+    }
+    .stack-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .stack-table tr {
+      padding: 0.75rem 1rem;
+    }
+    .stack-table td {
+      padding: 0.25rem 0;
+      text-align: left;
+    }
+    .stack-table td[data-label] {
+      display: grid;
+      grid-template-columns: 7.5rem minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+    .stack-table td[data-label]::before {
+      content: attr(data-label);
+      color: var(--soft);
+      font-size: 0.8125rem;
+    }
   }
 }
 
@@ -45,16 +143,4 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-.text-balance {
-  text-wrap: balance;
-}
-
-.text-pretty {
-  text-wrap: pretty;
 }

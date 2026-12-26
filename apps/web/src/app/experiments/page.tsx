@@ -2,18 +2,33 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { Download, GitCompare, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { MetricsTable } from "@/components/MetricsTable";
+import { RerankerField, TopFields, defaultReranker } from "@/components/RetrievalFields";
 import {
-  AlertCircle,
-  ArrowRight,
-  Download,
-  GitCompare,
-  Pause,
-  Play,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
-import { ApiError, apiClient, downloadAuthorizedCsv } from "@/lib/api";
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  DialogForm,
+  EmptyState,
+  ErrorNotice,
+  Field,
+  IconButton,
+  Loading,
+  PageHeader,
+  Panel,
+  RowActions,
+  SignInPrompt,
+  Status,
+  Table,
+  Td,
+  Tr,
+  buttonClass,
+} from "@/components/ui";
+import { apiClient, downloadAuthorizedCsv } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { RQ_INFO, armLabel, errorText } from "@/lib/format";
 import type {
   ExperimentDetail,
   ExperimentSummary,
@@ -23,92 +38,35 @@ import type {
   RQType,
 } from "@/types/api";
 
-const RQ_LABELS: Record<RQType, string> = {
-  rq1_chunking_rerank: "RQ1: Chunkers × Rerank Off/On",
-  rq2_retrieval_modes: "RQ2: BM25 vs Dense vs Hybrid",
-  rq3_faithfulness_human: "RQ3: Claim Faithfulness vs Human",
-  rq4_closed_book_vs_rag: "RQ4: Closed-Book vs RAG",
-  rq5_judge_bias: "RQ5: Judge Swap & MD-Strip",
-  custom: "Custom Evaluation",
-};
-
-export default function ExperimentsPage() {
-  const { user, loading: authLoading } = useAuth();
-  const [experiments, setExperiments] = useState<ExperimentSummary[]>([]);
-  const [questionSets, setQuestionSets] = useState<QuestionSetSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Create form
+function NewExperimentDialog({
+  questionSets,
+  initialSetId,
+  health,
+  onClose,
+  onDone,
+}: {
+  questionSets: QuestionSetSummary[];
+  initialSetId: string | null;
+  health: HealthResponse | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const [name, setName] = useState("");
-  const [questionSetId, setQuestionSetId] = useState("");
+  const [questionSetId, setQuestionSetId] = useState(
+    questionSets.find((q) => q.id === initialSetId)?.id ?? questionSets[0]?.id ?? ""
+  );
   const [rqType, setRqType] = useState<RQType>("rq2_retrieval_modes");
-  const [reranker, setReranker] = useState<RerankerMode>("llm");
-  const [healthInfo, setHealthInfo] = useState<HealthResponse | null>(null);
+  const [reranker, setReranker] = useState<RerankerMode>((health && defaultReranker(health)) ?? "llm");
   const [topN, setTopN] = useState(12);
   const [topK, setTopK] = useState(4);
   const [includeOffOn, setIncludeOffOn] = useState(true);
   const [swapOrder, setSwapOrder] = useState(true);
   const [stripMd, setStripMd] = useState(true);
-  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Side-by-side comparison
-  const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [compared, setCompared] = useState<ExperimentDetail[]>([]);
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [exps, qsets, health] = await Promise.all([
-        apiClient.listExperiments(),
-        apiClient.listQuestionSets(),
-        apiClient.health(6000).catch(() => null),
-      ]);
-      setExperiments(exps);
-      setQuestionSets(qsets);
-      if (health) {
-        setHealthInfo(health);
-        const def = health.providers.reranker.default_provider;
-        if (def === "cohere" || def === "jina" || def === "llm" || def === "none") {
-          setReranker(def);
-        }
-      }
-      if (!questionSetId && qsets.length > 0) {
-        setQuestionSetId(qsets[0].id);
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load experiments.");
-    } finally {
-      setLoading(false);
-    }
-  }, [questionSetId]);
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      void loadAll();
-    } else if (!authLoading) {
-      setLoading(false);
-    }
-  }, [authLoading, user, loadAll]);
-
-  // Poll active running/queued experiments
-  useEffect(() => {
-    const hasActive = experiments.some((e) => e.status === "queued" || e.status === "running");
-    if (!hasActive) return;
-    const t = setInterval(() => {
-      void apiClient.listExperiments().then(setExperiments).catch(() => {});
-    }, 3000);
-    return () => clearInterval(t);
-  }, [experiments]);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!questionSetId) {
-      setError("Create a Question Set first.");
-      return;
-    }
-    setCreating(true);
+  const submit = async () => {
+    setBusy(true);
     setError(null);
     try {
       await apiClient.createExperiment({
@@ -123,400 +81,368 @@ export default function ExperimentsPage() {
         strip_markdown: stripMd,
         run_immediately: true,
       });
-      setName("");
-      await loadAll();
+      onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to launch experiment.");
-    } finally {
-      setCreating(false);
+      setError(errorText(err, "The experiment didn't start. Check your connection and try again."));
+      setBusy(false);
     }
   };
 
-  const handleCompare = async () => {
-    if (compareIds.length === 0) return;
+  return (
+    <Dialog title="New experiment" busy={busy} onClose={onClose}>
+      <DialogForm
+        submitLabel="Run experiment"
+        busyLabel="Starting…"
+        busy={busy}
+        error={error}
+        onSubmit={() => void submit()}
+        onCancel={onClose}
+      >
+        <Field label="Name">
+          <input
+            type="text"
+            required
+            maxLength={240}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Retrieval modes, first pass"
+            className="control"
+          />
+        </Field>
+        <Field label="Question set">
+          <select
+            required
+            value={questionSetId}
+            onChange={(e) => setQuestionSetId(e.target.value)}
+            className="control"
+          >
+            {questionSets.map((qs) => (
+              <option key={qs.id} value={qs.id}>
+                {qs.name} ({qs.question_count})
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="What to compare" hint={RQ_INFO[rqType].hint}>
+          <select value={rqType} onChange={(e) => setRqType(e.target.value as RQType)} className="control">
+            {(Object.keys(RQ_INFO) as RQType[]).map((k) => (
+              <option key={k} value={k}>
+                {RQ_INFO[k].label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <RerankerField value={reranker} onChange={setReranker} health={health} />
+          <TopFields topN={topN} topK={topK} onTopN={setTopN} onTopK={setTopK} />
+        </div>
+        <div className="space-y-3 border-t border-rule pt-5">
+          {(rqType === "rq1_chunking_rerank" || rqType === "rq2_retrieval_modes") && (
+            <Checkbox
+              checked={includeOffOn}
+              onChange={setIncludeOffOn}
+              label="Also run every setup without the reranker"
+              hint="Doubles the number of runs."
+            />
+          )}
+          <Checkbox
+            checked={swapOrder}
+            onChange={setSwapOrder}
+            label="Judge answers in both orders"
+            hint="Checks whether the judge favours whichever answer comes first."
+          />
+          <Checkbox
+            checked={stripMd}
+            onChange={setStripMd}
+            label="Judge answers without Markdown too"
+            hint="Checks whether formatting changes the judge's score."
+          />
+        </div>
+      </DialogForm>
+    </Dialog>
+  );
+}
+
+function Progress({ done, total, label }: { done: number; total: number; label: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <progress
+        aria-label={label}
+        max={Math.max(total, 1)}
+        value={done}
+        className="h-1.5 w-24 appearance-none bg-sunk [&::-moz-progress-bar]:bg-pen [&::-webkit-progress-bar]:bg-sunk [&::-webkit-progress-value]:bg-pen"
+      />
+      <span className="whitespace-nowrap tabular-nums">
+        {done} of {total}
+      </span>
+    </div>
+  );
+}
+
+export default function ExperimentsPage() {
+  const { user, loading: authLoading } = useAuth();
+  const [experiments, setExperiments] = useState<ExperimentSummary[] | null>(null);
+  const [questionSets, setQuestionSets] = useState<QuestionSetSummary[]>([]);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<{ setId: string | null } | null>(null);
+  const [deleting, setDeleting] = useState<ExperimentSummary | null>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compared, setCompared] = useState<ExperimentDetail[] | null>(null);
+  const [comparing, setComparing] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [exps, qsets, h] = await Promise.all([
+        apiClient.listExperiments(),
+        apiClient.listQuestionSets(),
+        apiClient.health(6000).catch(() => null),
+      ]);
+      setExperiments(exps);
+      setQuestionSets(qsets);
+      if (h) setHealth(h);
+    } catch (err) {
+      setError(errorText(err, "Couldn't load your experiments. Check your connection and reload the page."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && user) void loadAll();
+  }, [authLoading, user, loadAll]);
+
+  // A question set page links here with ?set=<id> to start an experiment on that set.
+  const ready = experiments !== null;
+  useEffect(() => {
+    if (!ready) return;
+    const setId = new URLSearchParams(window.location.search).get("set");
+    if (!setId) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setForm({ setId });
+  }, [ready]);
+
+  // Poll while anything is queued or running
+  useEffect(() => {
+    if (!experiments?.some((e) => e.status === "queued" || e.status === "running")) return;
+    const t = setInterval(() => {
+      void apiClient.listExperiments().then(setExperiments).catch(() => {});
+    }, 3000);
+    return () => clearInterval(t);
+  }, [experiments]);
+
+  const act = async (action: () => Promise<unknown>, fallback: string) => {
     setError(null);
     try {
-      setCompared(await apiClient.compareExperiments(compareIds));
+      await action();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Comparison failed.");
+      setError(errorText(err, fallback));
     }
   };
 
-  if (!authLoading && !user) {
-    return (
-      <div className="border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface p-6">
-        <p className="text-sm mb-3">Sign in to run RQ1–RQ5 reliability experiments.</p>
-        <Link href="/login" className="underline text-xs font-semibold">
-          Sign in
-        </Link>
-      </div>
-    );
-  }
+  const compare = async () => {
+    setComparing(true);
+    await act(async () => setCompared(await apiClient.compareExperiments(compareIds)), "The comparison didn't load. Try again.");
+    setComparing(false);
+  };
+
+  if (authLoading) return <Loading>Loading your workspace…</Loading>;
+  if (!user) return <SignInPrompt>Sign in to compare retrieval setups on your question sets.</SignInPrompt>;
+
+  const newButton = (
+    <Button variant="primary" onClick={() => setForm({ setId: null })}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      New experiment
+    </Button>
+  );
+  const noSets = ready && questionSets.length === 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rule-light dark:border-rule-dark pb-4">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">
-            Experiments &amp; Evaluation (RQ1–RQ5)
-          </h1>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Resumable Postgres-checkpointed jobs. Deterministic retrieval metrics (Recall@k, MRR,
-            nDCG) paired with explicitly labeled LLM Estimate scores.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          className="inline-flex h-9 items-center gap-1.5 border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface px-3 text-xs font-medium"
-        >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </button>
-      </div>
+      <PageHeader title="Experiments" actions={ready && !noSets && newButton}>
+        Run a whole question set through several setups and compare how well each one finds and uses evidence.
+      </PageHeader>
 
-      {error && (
-        <div
-          role="alert"
-          className="border border-red-400 bg-red-50 dark:bg-red-950/50 px-4 py-3 text-xs text-red-900 dark:text-red-200 flex items-center gap-2"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
 
-      <form
-        onSubmit={handleCreate}
-        className="border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface p-5 space-y-4"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <div>
-            <label htmlFor="exp-name" className="block text-xs font-medium mb-1">
-              Experiment Name
-            </label>
-            <input
-              id="exp-name"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. RQ2 Retrieval Matrix"
-              className="w-full h-10 px-3 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="exp-qset" className="block text-xs font-medium mb-1">
-              Question Set
-            </label>
-            <select
-              id="exp-qset"
-              value={questionSetId}
-              onChange={(e) => setQuestionSetId(e.target.value)}
-              className="w-full h-10 px-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
+      <Panel>
+        {experiments === null ? (
+          loading && <Loading>Loading experiments…</Loading>
+        ) : experiments.length === 0 ? (
+          noSets ? (
+            <EmptyState
+              title="Create a question set first"
+              action={
+                <Link href="/question-sets" className={buttonClass("primary")}>
+                  Go to question sets
+                </Link>
+              }
             >
-              {questionSets.map((qs) => (
-                <option key={qs.id} value={qs.id}>
-                  {qs.name} ({qs.question_count}q)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="exp-rq" className="block text-xs font-medium mb-1">
-              Research Question (RQ)
-            </label>
-            <select
-              id="exp-rq"
-              value={rqType}
-              onChange={(e) => setRqType(e.target.value as RQType)}
-              className="w-full h-10 px-2.5 text-xs border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            >
-              {(Object.keys(RQ_LABELS) as RQType[]).map((k) => (
-                <option key={k} value={k}>
-                  {RQ_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="exp-rr" className="block text-xs font-medium mb-1">
-              Reranker
-            </label>
-            <select
-              id="exp-rr"
-              value={reranker}
-              onChange={(e) => setReranker(e.target.value as RerankerMode)}
-              className="w-full h-10 px-2.5 text-xs font-mono border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-            >
-              <option value="cohere">
-                cohere {healthInfo ? (healthInfo.providers.reranker.cohere_configured ? "(ready)" : "(key not set)") : ""}
-              </option>
-              <option value="jina">
-                jina {healthInfo ? (healthInfo.providers.reranker.jina_configured ? "(ready)" : "(key not set)") : ""}
-              </option>
-              <option value="llm">
-                llm {healthInfo ? (healthInfo.providers.llm.configured ? "(Gemini ready)" : "") : ""}
-              </option>
-              <option value="none">none</option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="exp-topn" className="block text-xs font-medium mb-1">
-                Top-N
-              </label>
-              <input
-                id="exp-topn"
-                type="number"
-                min={1}
-                max={50}
-                value={topN}
-                onChange={(e) => setTopN(Number(e.target.value))}
-                className="w-full h-10 px-2 text-xs font-mono tabular-nums border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-              />
-            </div>
-            <div>
-              <label htmlFor="exp-topk" className="block text-xs font-medium mb-1">
-                Keep k
-              </label>
-              <input
-                id="exp-topk"
-                type="number"
-                min={1}
-                max={20}
-                value={topK}
-                onChange={(e) => setTopK(Number(e.target.value))}
-                className="w-full h-10 px-2 text-xs font-mono tabular-nums border border-rule-light dark:border-rule-dark bg-canvas-light dark:bg-canvas-dark"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-rule-light dark:border-rule-dark text-xs">
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={includeOffOn}
-                onChange={(e) => setIncludeOffOn(e.target.checked)}
-              />
-              <span>Compare Rerank Off vs On (RQ1/RQ2)</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={swapOrder}
-                onChange={(e) => setSwapOrder(e.target.checked)}
-              />
-              <span>RQ5 Order-Swap Judge</span>
-            </label>
-            <label className="inline-flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={stripMd}
-                onChange={(e) => setStripMd(e.target.checked)}
-              />
-              <span>RQ5 Markdown-Strip Check</span>
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            disabled={creating}
-            className="h-10 px-5 inline-flex items-center gap-2 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs font-semibold"
-          >
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            {creating ? "Starting…" : "Run Experiment"}
-          </button>
-        </div>
-      </form>
-
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-mono uppercase tracking-wider font-semibold">
-          Experiment Runs
-        </h2>
-        {compareIds.length > 0 && (
-          <button
-            type="button"
-            onClick={() => void handleCompare()}
-            className="inline-flex h-8 items-center gap-1.5 border border-slate-900 dark:border-slate-200 px-3 text-xs font-medium"
-          >
-            <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
-            Compare Selected ({compareIds.length})
-          </button>
-        )}
-      </div>
-
-      <div className="border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-rule-light dark:border-rule-dark bg-canvas-muted dark:bg-canvas-darkMuted font-mono text-[11px] uppercase">
-              <th className="py-2.5 px-3">Cmp</th>
-              <th className="py-2.5 px-3">Name / RQ</th>
-              <th className="py-2.5 px-3">Status</th>
-              <th className="py-2.5 px-3">Progress</th>
-              <th className="py-2.5 px-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="py-6 px-3 font-mono text-slate-500">
-                  Loading experiments…
-                </td>
-              </tr>
-            ) : experiments.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="py-8 px-3 text-center text-slate-500">
-                  No experiments yet.
-                </td>
-              </tr>
-            ) : (
-              experiments.map((exp) => (
-                <tr key={exp.id} className="border-b border-rule-light dark:border-rule-dark">
-                  <td className="py-2.5 px-3">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${exp.name} for comparison`}
-                      checked={compareIds.includes(exp.id)}
-                      onChange={() =>
-                        setCompareIds((prev) =>
-                          prev.includes(exp.id)
-                            ? prev.filter((x) => x !== exp.id)
-                            : [...prev, exp.id]
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <div className="font-medium">{exp.name}</div>
-                    <div className="font-mono text-[11px] text-slate-500">
-                      {RQ_LABELS[exp.rq_type] || exp.rq_type}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-3 font-mono">{exp.status}</td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums">
-                    {exp.completed_items} / {exp.total_items}
-                  </td>
-                  <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1">
-                      <Link
-                        href={`/experiments/${exp.id}`}
-                        className="inline-flex h-8 items-center gap-1 border border-slate-900 dark:border-slate-200 px-2.5 font-medium"
-                      >
-                        Results
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                      {exp.status === "running" && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void apiClient
-                              .updateExperiment(exp.id, { status: "paused" })
-                              .then(loadAll)
+              Experiments score each setup against questions with known answers.
+            </EmptyState>
+          ) : (
+            <EmptyState title="No experiments yet" action={newButton}>
+              Start with retrieval modes to see whether keyword, vector or hybrid search suits your documents.
+            </EmptyState>
+          )
+        ) : (
+          <>
+            {experiments.length > 1 && (
+              <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-rule px-4 py-2.5">
+                <p className="text-sm text-soft">
+                  {compareIds.length < 2
+                    ? "Select two or more experiments to compare them."
+                    : `${compareIds.length} selected`}
+                </p>
+                <div className="flex gap-1">
+                  {compareIds.length > 0 && (
+                    <Button variant="quiet" size="sm" onClick={() => setCompareIds([])}>
+                      Clear
+                    </Button>
+                  )}
+                  <Button size="sm" disabled={compareIds.length < 2} busy={comparing} onClick={() => void compare()}>
+                    <GitCompare className="h-4 w-4" aria-hidden="true" />
+                    Compare
+                  </Button>
+                </div>
+              </div>
+            )}
+            <Table head={["Experiment", "Status", "Progress", "Actions"]}>
+              {experiments.map((exp) => (
+                <Tr key={exp.id}>
+                  <Td>
+                    <div className="flex items-start gap-3">
+                      {experiments.length > 1 && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${exp.name} to compare`}
+                          checked={compareIds.includes(exp.id)}
+                          onChange={() =>
+                            setCompareIds((prev) =>
+                              prev.includes(exp.id) ? prev.filter((x) => x !== exp.id) : [...prev, exp.id]
+                            )
                           }
-                          className="inline-flex h-8 items-center gap-1 border border-rule-light dark:border-rule-dark px-2"
-                        >
-                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                          Pause
-                        </button>
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-pen"
+                        />
                       )}
-                      {(exp.status === "paused" || exp.status === "failed" || exp.status === "queued") && (
-                        <button
-                          type="button"
-                          onClick={() => void apiClient.resumeExperiment(exp.id).then(loadAll)}
-                          className="inline-flex h-8 items-center gap-1 border border-rule-light dark:border-rule-dark px-2"
-                        >
-                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                          Resume
-                        </button>
-                      )}
-                      <button
-                        type="button"
+                      <div className="min-w-0">
+                        <p className="break-words font-medium">{exp.name}</p>
+                        <p className="text-meta text-soft">{RQ_INFO[exp.rq_type]?.label ?? exp.rq_type}</p>
+                      </div>
+                    </div>
+                  </Td>
+                  <Td label="Status">
+                    <Status value={exp.status} />
+                    {exp.error_message && (
+                      <p className="max-w-[36ch] break-words text-meta text-soft">{exp.error_message}</p>
+                    )}
+                  </Td>
+                  <Td label="Progress">
+                    <Progress done={exp.completed_items} total={exp.total_items} label={`${exp.name} progress`} />
+                  </Td>
+                  <RowActions>
+                    {exp.status === "running" && (
+                      <Button
+                        size="sm"
                         onClick={() =>
-                          void downloadAuthorizedCsv(
-                            `/api/v1/experiments/${exp.id}/export.csv`,
-                            `experiment-${exp.id}.csv`
+                          void act(
+                            () => apiClient.updateExperiment(exp.id, { status: "paused" }).then(loadAll),
+                            "Couldn't pause the experiment. Try again."
                           )
                         }
-                        className="inline-flex h-8 items-center gap-1 border border-rule-light dark:border-rule-dark px-2"
                       >
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void apiClient.deleteExperiment(exp.id).then(loadAll)}
-                        className="inline-flex h-8 items-center gap-1 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 px-2"
+                        <Pause className="h-4 w-4" aria-hidden="true" />
+                        Pause
+                      </Button>
+                    )}
+                    {(exp.status === "paused" || exp.status === "failed" || exp.status === "queued") && (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void act(
+                            () => apiClient.resumeExperiment(exp.id).then(loadAll),
+                            "Couldn't resume the experiment. Try again."
+                          )
+                        }
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+                        <Play className="h-4 w-4" aria-hidden="true" />
+                        Resume
+                      </Button>
+                    )}
+                    <Link href={`/experiments/${exp.id}`} className={buttonClass("secondary", "sm")}>
+                      View results
+                    </Link>
+                    <IconButton
+                      label={`Download ${exp.name} as CSV`}
+                      onClick={() =>
+                        void act(
+                          () =>
+                            downloadAuthorizedCsv(
+                              `/api/v1/experiments/${exp.id}/export.csv`,
+                              `experiment-${exp.id}.csv`
+                            ),
+                          "The download didn't work. Try again."
+                        )
+                      }
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                    </IconButton>
+                    <IconButton label={`Delete ${exp.name}`} onClick={() => setDeleting(exp)}>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </IconButton>
+                  </RowActions>
+                </Tr>
+              ))}
+            </Table>
+          </>
+        )}
+      </Panel>
 
-      {compared.length > 0 && (
-        <div className="border border-rule-light dark:border-rule-dark bg-white dark:bg-canvas-darkSurface p-5 overflow-x-auto space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Side-by-Side Experiment Arm Comparison</h2>
-            <button type="button" onClick={() => setCompared([])} className="text-xs underline">
-              Close
-            </button>
-          </div>
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-rule-light dark:border-rule-dark bg-canvas-muted dark:bg-canvas-darkMuted font-mono text-[11px] uppercase">
-                <th className="py-2 px-3">Experiment / Arm</th>
-                <th className="py-2 px-3">Recall@k</th>
-                <th className="py-2 px-3">MRR</th>
-                <th className="py-2 px-3">nDCG@k</th>
-                <th className="py-2 px-3">Faithfulness (LLM Estimate)</th>
-                <th className="py-2 px-3">Correctness (LLM Estimate)</th>
-                <th className="py-2 px-3">Latency (ms)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {compared.flatMap((exp) =>
-                exp.runs.map((run) => (
-                  <tr key={run.id} className="border-b border-rule-light dark:border-rule-dark">
-                    <td className="py-2 px-3">
-                      <div className="font-medium">{exp.name}</div>
-                      <div className="font-mono text-[11px] text-slate-500">{run.arm_label}</div>
-                    </td>
-                    <td className="py-2 px-3 font-mono tabular-nums">
-                      {String(run.metrics_json.recall_at_k ?? "—")}
-                    </td>
-                    <td className="py-2 px-3 font-mono tabular-nums">
-                      {String(run.metrics_json.mrr ?? "—")}
-                    </td>
-                    <td className="py-2 px-3 font-mono tabular-nums">
-                      {String(run.metrics_json.ndcg_at_k ?? "—")}
-                    </td>
-                    <td className="py-2 px-3 font-mono tabular-nums">
-                      {String(run.metrics_json.avg_faithfulness_estimate ?? "—")}
-                    </td>
-                    <td className="py-2 px-3 font-mono tabular-nums">
-                      {String(run.metrics_json.avg_correctness_estimate ?? "—")}
-                    </td>
-                    <td className="py-2 px-3 font-mono tabular-nums">
-                      {String(run.metrics_json.avg_latency_ms ?? "—")}
-                    </td>
-                  </tr>
-                ))
+      {form && (
+        <NewExperimentDialog
+          questionSets={questionSets}
+          initialSetId={form.setId}
+          health={health}
+          onClose={() => setForm(null)}
+          onDone={() => {
+            setForm(null);
+            setError(null);
+            void loadAll();
+          }}
+        />
+      )}
+      {compared && (
+        <Dialog title="Compare experiments" size="lg" onClose={() => setCompared(null)}>
+          <div className="min-h-0 overflow-y-auto">
+            <MetricsTable
+              rows={compared.flatMap((exp) =>
+                exp.runs.map((run) => ({
+                  id: run.id,
+                  label: armLabel(run.arm_label),
+                  sub: exp.name,
+                  metrics: run.metrics_json,
+                }))
               )}
-            </tbody>
-          </table>
-        </div>
+            />
+          </div>
+        </Dialog>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this experiment?"
+          confirmLabel="Delete experiment"
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            await apiClient.deleteExperiment(deleting.id);
+            setCompareIds((prev) => prev.filter((x) => x !== deleting.id));
+            void loadAll();
+          }}
+        >
+          <strong className="font-medium">{deleting.name}</strong> and all its results will be removed. Its question set
+          stays. This can&apos;t be undone.
+        </ConfirmDialog>
       )}
     </div>
   );

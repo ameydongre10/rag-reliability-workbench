@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiClient, getStoredToken, setStoredToken } from "@/lib/api";
+import { ApiError, apiClient, getStoredToken, setStoredToken } from "@/lib/api";
 import type { UserProfile } from "@/types/api";
 
 interface AuthContextValue {
@@ -26,13 +26,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const profile = await apiClient.me();
-      setUser(profile);
-    } catch {
-      setStoredToken(null);
-      setUser(null);
-    } finally {
+      setUser(await apiClient.me());
       setLoading(false);
+    } catch (err) {
+      if (err instanceof ApiError && err.status < 500) {
+        // The server rejected this session. Leave a newer token from a sign-in made meanwhile alone.
+        if (getStoredToken() === token) {
+          setStoredToken(null);
+          setUser(null);
+        }
+        setLoading(false);
+      } else {
+        // The server is asleep or unreachable, which says nothing about the session: keep it and retry.
+        setTimeout(() => void refreshUser(), 4000);
+      }
     }
   }, []);
 
@@ -43,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const setSession = useCallback((token: string, profile: UserProfile) => {
     setStoredToken(token);
     setUser(profile);
+    setLoading(false);
   }, []);
 
   const logout = useCallback(() => {
